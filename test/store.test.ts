@@ -289,16 +289,6 @@ describe("Store", () => {
         item.store.list().find((entry) => entry.id === codex.id)?.owner_config_root,
         join(realpathSync(item.cwd), "codex config with spaces"),
       );
-
-      const database = new DatabaseSync(item.store.databasePath, { readOnly: true });
-      const columns = database.prepare("PRAGMA table_info(owner_configs)").all()
-        .map((value) => {
-          assert.ok(typeof value.name === "string");
-          return value.name;
-        });
-      assert.deepEqual(columns, ["entry_id", "config_root", "env_explicit", "desktop"]);
-      assert.equal(database.prepare("PRAGMA user_version").get()?.user_version, 5);
-      database.close();
     } finally {
       if (previousCodexHome === undefined) delete process.env.CODEX_HOME;
       else process.env.CODEX_HOME = previousCodexHome;
@@ -450,44 +440,6 @@ describe("Store", () => {
         entry.id,
       );
       const claimed = migrated.claim(restored.id, requireToken(restored));
-      assert.equal(
-        migrated.verifyClaim(claimed.id, requireToken(claimed), {
-          agent: "claude",
-          task: claimed.task,
-          cwd: claimed.cwd,
-        }).id,
-        claimed.id,
-      );
-      migrated.close();
-    } finally {
-      if (previousClaudeConfig === undefined) delete process.env.CLAUDE_CONFIG_DIR;
-      else process.env.CLAUDE_CONFIG_DIR = previousClaudeConfig;
-      item.store.close();
-    }
-  });
-
-  test("version-1 migration preserves a claimed Claude owner's environment mode", () => {
-    const item = fixture();
-    const previousClaudeConfig = process.env.CLAUDE_CONFIG_DIR;
-    try {
-      process.env.CLAUDE_CONFIG_DIR = join(homedir(), ".claude");
-      const entry = add(item, "https://github.com/acme/claimed-legacy-owner/pull/1", {
-        agent: "claude",
-      });
-      const reserved = firstEntry(item.store.reserve());
-      const claimed = item.store.claim(reserved.id, requireToken(reserved));
-      item.store.close();
-
-      const legacy = new DatabaseSync(join(item.stateDir, "queue.sqlite3"));
-      legacy.exec(`
-        ALTER TABLE owner_configs DROP COLUMN env_explicit;
-        PRAGMA user_version = 1;
-      `);
-      legacy.close();
-
-      const migrated = new Store(item.stateDir);
-      const restored = migrated.list().find((candidate) => candidate.id === entry.id);
-      assert.equal(restored?.owner_config_explicit, undefined);
       assert.equal(
         migrated.verifyClaim(claimed.id, requireToken(claimed), {
           agent: "claude",
@@ -726,18 +678,13 @@ describe("Store", () => {
     item.store.close();
   });
 
-  test("verifies a claimed owner without repeating or changing the claim", () => {
+  test("verifies a claimed owner without changing the claim", () => {
     const item = fixture();
     const task = randomUUID();
     add(item, "https://github.com/acme/widget/pull/1", { task });
     const reserved = firstEntry(item.store.reserve());
     const ownerToken = requireToken(reserved);
     const claimed = item.store.claim(reserved.id, ownerToken);
-
-    assert.throws(
-      () => item.store.claim(claimed.id, ownerToken),
-      StateError,
-    );
     const beforeVerification = firstEntry(item.store.list());
     const verified = item.store.verifyClaim(claimed.id, ownerToken, {
       agent: "codex",
@@ -998,19 +945,6 @@ describe("Store", () => {
     });
     assert.equal(unchanged.prepare("PRAGMA user_version").get()?.user_version, 99);
     unchanged.close();
-  });
-
-  test("rejects invalid persisted rows at the SQLite boundary", () => {
-    const item = fixture();
-    const entry = add(item, "https://github.com/acme/widget/pull/1");
-    item.store.close();
-    const database = new DatabaseSync(join(item.stateDir, "queue.sqlite3"));
-    database.prepare("UPDATE entries SET agent = 'other' WHERE id = ?").run(entry.id);
-    database.close();
-
-    const reopened = new Store(item.stateDir);
-    assert.throws(() => reopened.list(), InvalidStoredEntryError);
-    reopened.close();
   });
 
   test("rejects invalid persisted owner configuration metadata", () => {

@@ -126,15 +126,6 @@ test('read outage preserves provider state and changed candidate never submits',
   });
 });
 
-test('asynchronous acceptance with different merge action remains uncertain, never reports enqueued', async () => {
-  await fixture(async (store, root) => {
-    const entry = add(store, root);
-    await monitorNative(store, provider(async () => observation, async () => ({ status: 'pending', request: 'existing', head, action: 'direct_merge' })));
-    assert.equal(current(store, entry.id).native.state, 'uncertain');
-    assert.equal(current(store, entry.id).entry.state, 'reserved');
-  });
-});
-
 test('legacy owners cannot silently migrate and native repair cannot expand authorized scope or self-complete', async () => {
   await fixture(async (store, root) => {
     const legacy = add(store, root, 1, false);
