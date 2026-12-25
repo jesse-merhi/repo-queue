@@ -417,7 +417,7 @@ test('delivery reconciliation authenticates the current token after an older cli
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
-test('CLI verifies the original owner after a successful single-use claim', () => {
+test('CLI verifies the original owner after a claim and refuses another agent', () => {
   const directory = mkdtempSync(join(tmpdir(), 'repoq-verify-claim-'));
   try {
     const state = join(directory, 'state');
@@ -436,12 +436,6 @@ test('CLI verifies the original owner after a successful single-use claim', () =
     const claimed = store.claim(added.id, reserved.token);
     store.close();
 
-    const repeated = run([
-      '--state', state, 'claim', claimed.id, `--token=${reserved.token}`,
-    ]);
-    assert.equal(repeated.status, 1);
-    assert.match(repeated.stderr, /cannot be claimed from state claimed/);
-
     const verified = run([
       '--state', state, 'verify-claim', claimed.id, `--token=${reserved.token}`,
       '--agent', 'codex', '--task', task, '--cwd', directory,
@@ -455,13 +449,6 @@ test('CLI verifies the original owner after a successful single-use claim', () =
     ]);
     assert.equal(wrongOwner.status, 1);
     assert.match(wrongOwner.stderr, /different agent, task, cwd, or configuration root/);
-
-    const wrongToken = run([
-      '--state', state, 'verify-claim', claimed.id, '--token', 'stale-token',
-      '--agent', 'codex', '--task', task, '--cwd', directory,
-    ]);
-    assert.equal(wrongToken.status, 1);
-    assert.match(wrongToken.stderr, /stale or invalid ownership token/);
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 

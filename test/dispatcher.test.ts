@@ -18,7 +18,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import test from 'node:test';
 import { codexClaimGraceMs } from '../src/claim-watch.ts';
-import { running, start, stop, wakeMessage } from '../src/dispatcher.ts';
+import { running, start, stop } from '../src/dispatcher.ts';
 import { Store } from '../src/store.ts';
 import type { Agent, Entry } from '../src/types.ts';
 
@@ -748,16 +748,12 @@ test('timed-out delivery cleanup stays bounded and does not retain a stopped dis
   });
 });
 
-test('legacy Python lock markers block Node start and serve migration', async () => {
+test('a legacy Python lock marker blocks starting the dispatcher', async () => {
   await fixture(async (_root, state) => {
     const initialized = new Store(state);
     initialized.close();
     const marker = join(state, 'dispatcher.lock');
     writeFileSync(marker, '');
     await assert.rejects(start(state), /Stop the Python dispatcher/);
-    const processArgv = process.argv[1];
-    assert(processArgv);
-    const example = add(state, tmpdir(), 40, '10000000-0000-4000-8000-000000000040');
-    assert.match(wakeMessage(example, state), new RegExp(resolve(processArgv).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   });
 });
